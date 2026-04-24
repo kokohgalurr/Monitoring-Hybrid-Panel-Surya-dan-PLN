@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Monitoring Hybrid Solar + PLN </title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f5f0;
+    --surface: #ffffff;
+    --surface2: #f0efea;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a18;
+    --text2: #6b6b66;
+    --text3: #9b9b96;
+    --blue: #185fa5;
+    --blue-bg: #e6f1fb;
+    --green: #0f6e56;
+    --green-bg: #e1f5ee;
+    --amber: #854f0b;
+    --amber-bg: #faeeda;
+    --red: #a32d2d;
+    --red-bg: #fcebeb;
+    --orange: #993c1d;
+    --orange-bg: #faece7;
+    --radius: 10px;
+    --radius-sm: 6px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1a1a18;
+      --surface: #242422;
+      --surface2: #2e2e2b;
+      --border: rgba(255,255,255,0.1);
+      --text: #f0efe8;
+      --text2: #a0a09a;
+      --text3: #6a6a64;
+      --blue: #85b7eb;
+      --blue-bg: #042c53;
+      --green: #5dcaa5;
+      --green-bg: #04342c;
+      --amber: #ef9f27;
+      --amber-bg: #412402;
+      --red: #f09595;
+      --red-bg: #501313;
+      --orange: #f0997b;
+      --orange-bg: #4a1b0c;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .page { max-width: 960px; margin: 0 auto; }
+
+  /* HEADER */
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .header-left h1 {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 2px;
+  }
+  .header-left p { font-size: 12px; color: var(--text2); }
+  .conn-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--red-bg);
+    color: var(--red);
+  }
+  .conn-badge.connected { background: var(--green-bg); color: var(--green); }
+  .conn-badge::before {
+    content: '';
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  /* WARNING BAR */
+  .warn-bar {
+    background: var(--amber-bg);
+    color: var(--amber);
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 13px;
+    margin-bottom: 16px;
+    display: none;
+  }
+
+  /* ACTIONS */
+  .actions {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .btn {
+    padding: 7px 16px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 13px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background 0.15s;
+  }
+  .btn:hover { background: var(--surface2); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn.primary { background: var(--blue-bg); color: var(--blue); border-color: rgba(24,95,165,0.3); }
+  .btn.danger  { background: var(--red-bg);  color: var(--red);  border-color: rgba(163,45,45,0.3); }
+  .btn.success { background: var(--green-bg);color: var(--green);border-color: rgba(15,110,86,0.3); }
+  .info-bar {
+    flex: 1;
+    min-width: 200px;
+    font-size: 12px;
+    color: var(--text2);
+    padding: 7px 12px;
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+  }
+
+  /* METRICS */
+  .metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .metric {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+  }
+  .metric .lbl { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+  .metric .val { font-size: 26px; font-weight: 600; color: var(--text); line-height: 1; }
+  .metric .unit { font-size: 13px; font-weight: 400; color: var(--text3); margin-left: 2px; }
+  .metric .sub  { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+  /* CHART */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px;
+    margin-bottom: 14px;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text2);
+    margin-bottom: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-title span { font-size: 11px; color: var(--text3); font-weight: 400; }
+
+  /* TABLE */
+  .tbl-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th {
+    padding: 8px 12px;
+    text-align: left;
+    color: var(--text2);
+    font-weight: 500;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 8px 12px;
+    color: var(--text);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+
+  /* BADGES */
+  .pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .pill.penuh   { background: var(--green-bg);  color: var(--green);  }
+  .pill.normal  { background: var(--blue-bg);   color: var(--blue);   }
+  .pill.lemah   { background: var(--amber-bg);  color: var(--amber);  }
+  .pill.rendah  { background: var(--red-bg);    color: var(--red);    }
+  .pill.pln-on  { background: var(--green-bg);  color: var(--green);  }
+  .pill.pln-off { background: var(--orange-bg); color: var(--orange); }
+  .lvl-dot {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px; height: 24px;
+    border-radius: 50%;
+    background: var(--blue-bg);
+    color: var(--blue);
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* RELAY STATUS */
+  .relay-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 6px;
+  }
+  .relay-item {
+    text-align: center;
+    padding: 8px 4px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .relay-item .rname { font-size: 11px; color: var(--text2); }
+  .relay-item .rdot  {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    margin: 4px auto 0;
+    background: var(--text3);
+  }
+  .relay-item.on  { background: var(--green-bg); border-color: rgba(15,110,86,0.3); }
+  .relay-item.on .rdot { background: var(--green); }
+  .relay-item.on .rname { color: var(--green); }
+
+  /* EMPTY STATE */
+  .empty {
+    padding: 40px;
+    text-align: center;
+    color: var(--text3);
+    font-size: 13px;
+  }
+
+  /* FOOTER */
+  .footer { font-size: 11px; color: var(--text3); text-align: center; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+
+  @media (max-width: 600px) {
+    .relay-grid { grid-template-columns: repeat(4, 1fr); }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="header">
+    <div class="header-left">
+      <h1>Solar + PLN Monitor</h1>
+      <p>Hybrid Energy Management — Kokoh Galur</p>
+    </div>
+    <span class="conn-badge" id="connBadge">Tidak Terhubung</span>
+  </div>
+
+  <div class="warn-bar" id="warnBar">
+    Browser tidak mendukung Web Serial API. Gunakan <strong>Google Chrome</strong> atau <strong>Microsoft Edge</strong> versi terbaru.
+  </div>
+
+  <div class="actions">
+    <button class="btn primary" id="btnConnect" onclick="toggleConnect()">Hubungkan ESP32</button>
+    <button class="btn success" onclick="exportCSV()">Ekspor CSV</button>
+    <button class="btn danger"  onclick="clearData()">Hapus Data</button>
+    <div class="info-bar" id="infoBar">Hubungkan ESP32 via USB, lalu klik "Hubungkan ESP32"</div>
+  </div>
+
+  <!-- METRICS -->
+  <div class="metrics">
+    <div class="metric">
+      <div class="lbl">Tegangan Solar</div>
+      <div class="val" id="mVolt">—<span class="unit">V</span></div>
+      <div class="sub" id="mTime">—</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Level Aktif</div>
+      <div class="val" id="mLevel">—<span class="unit">/5</span></div>
+      <div class="sub" id="mCond">—</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Status PLN</div>
+      <div class="val" id="mPLN">—</div>
+      <div class="sub" id="mPLNsub">—</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Total Catatan</div>
+      <div class="val" id="mCount">0</div>
+      <div class="sub" id="mCountSub">sesi ini</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Tegangan Maks</div>
+      <div class="val" id="mMax">—<span class="unit">V</span></div>
+      <div class="sub" id="mMaxTime">—</div>
+    </div>
+    <div class="metric">
+      <div class="lbl">Tegangan Min</div>
+      <div class="val" id="mMin">—<span class="unit">V</span></div>
+      <div class="sub" id="mMinTime">—</div>
+    </div>
+  </div>
+
+  <!-- RELAY STATUS -->
+  <div class="card" id="relayCard">
+    <div class="card-title">Status Relay <span>S = Solar &nbsp;|&nbsp; P = PLN</span></div>
+    <div class="relay-grid" id="relayGrid">
+      <div class="relay-item" id="r0"><div class="rname">S1</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r1"><div class="rname">S2</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r2"><div class="rname">S3</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r3"><div class="rname">S4</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r4"><div class="rname">P1</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r5"><div class="rname">P2</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r6"><div class="rname">P3</div><div class="rdot"></div></div>
+      <div class="relay-item" id="r7"><div class="rname">P4</div><div class="rdot"></div></div>
+    </div>
+  </div>
+
+  <!-- CHART TEGANGAN -->
+  <div class="card">
+    <div class="card-title">
+      Tegangan Solar terhadap Waktu
+      <span id="chartRange">—</span>
+    </div>
+    <canvas id="voltChart" height="200"></canvas>
+  </div>
+
+  <!-- TABLE -->
+  <div class="card">
+    <div class="card-title">
+      Log Data
+      <span id="rowCountLabel">0 baris</span>
+    </div>
+    <div class="tbl-wrap">
+      <div id="tableBody">
+        <div class="empty">Belum ada data — hubungkan ESP32 untuk mulai merekam</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="footer">
+    Hybrid Solar + PLN Monitor &nbsp;·&nbsp; Web Serial API (Chrome/Edge) &nbsp;·&nbsp; Baud 115200
+  </div>
+
+</div>
+
+<script>
+// ==========================================
+//  STATE
+// ==========================================
+let port, reader, connected = false;
+let allData   = [];
+let chart;
+let maxEntry  = null;
+let minEntry  = null;
+
+// Level -> relay state table (mirror dari Arduino)
+const levelRelays = [
+  { solar:[false,false,false,false], pln:[true, true, true, true ] },
+  { solar:[true, false,false,false], pln:[true, true, true, false] },
+  { solar:[true, true, false,false], pln:[true, true, false,false] },
+  { solar:[true, true, true, false], pln:[true, false,false,false] },
+  { solar:[true, true, true, true ], pln:[false,false,false,false] },
+];
+
+// ==========================================
+//  BROWSER CHECK
+// ==========================================
+if (!('serial' in navigator)) {
+  document.getElementById('warnBar').style.display = 'block';
+  document.getElementById('btnConnect').disabled = true;
+}
+
+// ==========================================
+//  CHART INIT
+// ==========================================
+function initChart() {
+  const ctx = document.getElementById('voltChart').getContext('2d');
+  const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const gridColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)';
+  const textColor = isDark ? '#a0a09a' : '#6b6b66';
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [
+        {
+          label: 'Tegangan Solar (V)',
+          data: [],
+          borderColor: '#185fa5',
+          backgroundColor: 'rgba(24,95,165,0.08)',
+          borderWidth: 2,
+          pointRadius: 2.5,
+          pointHoverRadius: 5,
+          tension: 0.35,
+          fill: true,
+          yAxisID: 'yV'
+        },
+        {
+          label: 'Level (1-5)',
+          data: [],
+          borderColor: '#0f6e56',
+          backgroundColor: 'transparent',
+          borderWidth: 1.5,
+          pointRadius: 0,
+          tension: 0.2,
+          fill: false,
+          yAxisID: 'yL'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          labels: { font: { size: 12 }, color: textColor, boxWidth: 14, padding: 16 }
+        },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => {
+              if (ctx.datasetIndex === 0) return ' Tegangan: ' + ctx.parsed.y.toFixed(2) + ' V';
+              return ' Level: ' + ctx.parsed.y;
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { font: { size: 10 }, color: textColor, maxRotation: 45, maxTicksLimit: 10 },
+          grid: { color: gridColor }
+        },
+        yV: {
+          position: 'left',
+          min: 0, max: 16,
+          title: { display: true, text: 'Tegangan (V)', font: { size: 11 }, color: textColor },
+          ticks: { font: { size: 11 }, color: textColor },
+          grid: { color: gridColor }
+        },
+        yL: {
+          position: 'right',
+          min: 0, max: 6,
+          ticks: { stepSize: 1, font: { size: 11 }, color: textColor },
+          title: { display: true, text: 'Level', font: { size: 11 }, color: textColor },
+          grid: { drawOnChartArea: false }
+        }
+      }
+    }
+  });
+}
+
+// ==========================================
+//  CONNECT / DISCONNECT
+// ==========================================
+async function toggleConnect() {
+  if (connected) { await doDisconnect(); return; }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    connected = true;
+    document.getElementById('btnConnect').textContent = 'Putuskan';
+    document.getElementById('btnConnect').className = 'btn danger';
+    document.getElementById('connBadge').textContent = 'Terhubung';
+    document.getElementById('connBadge').className = 'conn-badge connected';
+    document.getElementById('infoBar').textContent = 'Menerima data dari ESP32...';
+    readLoop();
+  } catch(e) {
+    document.getElementById('infoBar').textContent = 'Gagal terhubung: ' + e.message;
+  }
+}
+
+async function doDisconnect() {
+  connected = false;
+  try { if (reader) await reader.cancel(); } catch(e){}
+  try { await port.close(); } catch(e){}
+  document.getElementById('btnConnect').textContent = 'Hubungkan ESP32';
+  document.getElementById('btnConnect').className = 'btn primary';
+  document.getElementById('connBadge').textContent = 'Tidak Terhubung';
+  document.getElementById('connBadge').className = 'conn-badge';
+  document.getElementById('infoBar').textContent = 'Koneksi diputus. Data tersimpan di halaman ini.';
+}
+
+// ==========================================
+//  READ LOOP
+// ==========================================
+async function readLoop() {
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable);
+  reader = decoder.readable.getReader();
+  let buf = '';
+  while (connected) {
+    try {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      const lines = buf.split('\n');
+      buf = lines.pop();
+      lines.forEach(l => processLine(l.trim()));
+    } catch(e) { break; }
+  }
+}
+
+// ==========================================
+//  PROCESS LINE
+//  Format: TIMESTAMP,VOLTAGE_SOLAR,LEVEL,PLN_STATUS,CONDITION
+// ==========================================
+function processLine(line) {
+  if (!line || line.startsWith('=') || line.startsWith('[') || line.startsWith('-') || line.startsWith('T')) return;
+
+  const parts = line.split(',');
+  if (parts.length < 5) return;
+
+  const ts    = parts[0].trim();
+  const volt  = parseFloat(parts[1]);
+  const level = parseInt(parts[2]);
+  const pln   = parts[3].trim().toUpperCase();
+  const cond  = parts[4].trim().toUpperCase();
+
+  if (isNaN(volt) || isNaN(level)) return;
+  if (!ts.match(/\d{4}-\d{2}-\d{2}/)) return;
+
+  const entry = { ts, volt, level, pln, cond };
+  allData.unshift(entry);
+  if (allData.length > 500) allData.pop();
+
+  // Update maks / min
+  if (!maxEntry || volt > maxEntry.volt) maxEntry = entry;
+  if (!minEntry || volt < minEntry.volt) minEntry = entry;
+
+  updateMetrics(entry);
+  updateRelays(level);
+  updateChart();
+  renderTable();
+}
+
+// ==========================================
+//  UPDATE METRICS
+// ==========================================
+function updateMetrics(e) {
+  document.getElementById('mVolt').innerHTML = e.volt.toFixed(2) + '<span class="unit"> V</span>';
+  document.getElementById('mTime').textContent = e.ts;
+  document.getElementById('mLevel').innerHTML = e.level + '<span class="unit">/5</span>';
+  document.getElementById('mCond').textContent = e.cond;
+  document.getElementById('mPLN').textContent  = e.pln;
+  document.getElementById('mPLN').style.color  = e.pln === 'ON'
+    ? 'var(--green)' : 'var(--orange)';
+  document.getElementById('mPLNsub').textContent = e.pln === 'ON' ? 'Tersedia' : 'Tidak Tersedia';
+  document.getElementById('mCount').textContent = allData.length;
+
+  if (maxEntry) {
+    document.getElementById('mMax').innerHTML = maxEntry.volt.toFixed(2) + '<span class="unit"> V</span>';
+    document.getElementById('mMaxTime').textContent = maxEntry.ts.split(' ')[1] || maxEntry.ts;
+  }
+  if (minEntry) {
+    document.getElementById('mMin').innerHTML = minEntry.volt.toFixed(2) + '<span class="unit"> V</span>';
+    document.getElementById('mMinTime').textContent = minEntry.ts.split(' ')[1] || minEntry.ts;
+  }
+}
+
+// ==========================================
+//  UPDATE RELAY INDICATORS
+// ==========================================
+function updateRelays(level) {
+  const idx = Math.max(0, Math.min(4, level - 1));
+  const lr  = levelRelays[idx];
+  for (let i = 0; i < 4; i++) {
+    const el = document.getElementById('r' + i);
+    el.className = 'relay-item' + (lr.solar[i] ? ' on' : '');
+  }
+  for (let i = 0; i < 4; i++) {
+    const el = document.getElementById('r' + (i + 4));
+    el.className = 'relay-item' + (lr.pln[i] ? ' on' : '');
+  }
+}
+
+// ==========================================
+//  UPDATE CHART (max 100 points)
+// ==========================================
+function updateChart() {
+  const slice = [...allData].reverse().slice(-100);
+  chart.data.labels            = slice.map(d => d.ts.split(' ')[1] || d.ts);
+  chart.data.datasets[0].data  = slice.map(d => d.volt);
+  chart.data.datasets[1].data  = slice.map(d => d.level);
+  chart.update('none');
+
+  if (slice.length > 1) {
+    const t1 = slice[0].ts.split(' ')[1]  || slice[0].ts;
+    const t2 = slice[slice.length-1].ts.split(' ')[1] || slice[slice.length-1].ts;
+    document.getElementById('chartRange').textContent = t1 + ' — ' + t2;
+  }
+}
+
+// ==========================================
+//  RENDER TABLE
+// ==========================================
+function renderTable() {
+  const rows = allData.slice(0, 200);
+  document.getElementById('rowCountLabel').textContent = allData.length + ' baris';
+
+  if (!rows.length) {
+    document.getElementById('tableBody').innerHTML =
+      '<div class="empty">Belum ada data</div>';
+    return;
+  }
+
+  const condClass = { PENUH:'penuh', NORMAL:'normal', LEMAH:'lemah', RENDAH:'rendah' };
+
+  let html = `<table>
+    <thead><tr>
+      <th>Waktu</th>
+      <th>Tegangan Solar</th>
+      <th>Level</th>
+      <th>Status PLN</th>
+      <th>Kondisi</th>
+    </tr></thead><tbody>`;
+
+  rows.forEach(r => {
+    const cc = condClass[r.cond] || 'rendah';
+    const pc = r.pln === 'ON' ? 'pln-on' : 'pln-off';
+    html += `<tr>
+      <td>${r.ts}</td>
+      <td><strong>${r.volt.toFixed(2)} V</strong></td>
+      <td><span class="lvl-dot">${r.level}</span></td>
+      <td><span class="pill ${pc}">${r.pln}</span></td>
+      <td><span class="pill ${cc}">${r.cond}</span></td>
+    </tr>`;
+  });
+
+  html += '</tbody></table>';
+  document.getElementById('tableBody').innerHTML = html;
+}
+
+// ==========================================
+//  EXPORT CSV
+// ==========================================
+function exportCSV() {
+  if (!allData.length) { alert('Belum ada data untuk diekspor.'); return; }
+
+  let csv = 'Timestamp,Tegangan Solar (V),Level,PLN Status,Kondisi\n';
+  [...allData].reverse().forEach(r => {
+    csv += `${r.ts},${r.volt.toFixed(2)},${r.level},${r.pln},${r.cond}\n`;
+  });
+
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement('a');
+  const date = new Date().toISOString().slice(0, 10);
+  a.href     = url;
+  a.download = `solar_log_${date}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// ==========================================
+//  CLEAR DATA
+// ==========================================
+function clearData() {
+  if (allData.length && !confirm('Hapus semua data log di halaman ini?')) return;
+  allData  = [];
+  maxEntry = null;
+  minEntry = null;
+  chart.data.labels = [];
+  chart.data.datasets[0].data = [];
+  chart.data.datasets[1].data = [];
+  chart.update('none');
+  document.getElementById('tableBody').innerHTML =
+    '<div class="empty">Data dihapus</div>';
+  ['mVolt','mLevel','mPLN','mMax','mMin'].forEach(id => {
+    document.getElementById(id).innerHTML = '—';
+  });
+  ['mTime','mCond','mPLNsub','mMaxTime','mMinTime','chartRange'].forEach(id => {
+    document.getElementById(id).textContent = '—';
+  });
+  document.getElementById('mCount').textContent = '0';
+  document.getElementById('rowCountLabel').textContent = '0 baris';
+  for (let i = 0; i < 8; i++) {
+    document.getElementById('r'+i).className = 'relay-item';
+  }
+}
+
+// ==========================================
+//  INIT
+// ==========================================
+initChart();
+</script>
+</body>
+</html>
+git remote add origin https://github.com/kokohgalurr/Monitoring-Hybrid-Panel-Surya-dan-PLN.git
+git branch -M main
+git push -u origin main
